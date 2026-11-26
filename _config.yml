@@ -21,9 +21,9 @@ social:
   github: "https://github.com/salvatoreluongo"
   sito: "https://salvatoreluongo.it"
 
-# Indirizzo del blog su GitHub Pages: https://salvatoreluongo.github.io/blog
-url: "https://salvatoreluongo.github.io"
-baseurl: "/blog"
+# Indirizzo del blog sul dominio personalizzato
+url: "https://blog.salvatoreluongo.it"
+baseurl: ""
 
 # Token di Cloudflare Web Analytics (lo ottieni dalla dashboard Cloudflare)
 cf_analytics_token: "27b580cf9b89486eb7659cdb3bfa8a02"
