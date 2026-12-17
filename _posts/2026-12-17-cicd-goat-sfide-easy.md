@@ -18,7 +18,7 @@ In questo articolo uso **CI/CD Goat**, un ambiente deliberatamente vulnerabile p
 
 ## 1. Le basi, in breve
 
-Pochi concetti bastano per seguire tutto. **Git** conserva le versioni di un progetto: un *repository* è l'archivio, un *branch* è un ramo di sviluppo separato, una *pull request* (PR) propone di integrare una modifica nel ramo principale.
+Pochi concetti bastano per seguire tutto. **Git** conserva le versioni di un progetto: un **repository** è l'archivio, un **branch** è un ramo di sviluppo separato, una **pull request** (PR) propone di integrare una modifica nel ramo principale.
 
 Quando una pull request viene accettata, le sue modifiche vengono unite al ramo principale con un'operazione chiamata **merge**: il merge fonde due rami in uno solo, portando dentro la linea principale del progetto il lavoro che era stato svolto a parte. È un meccanismo utile perché permette a più persone di lavorare in parallelo su rami distinti e poi integrare tutto in modo ordinato, dopo revisione. C'è però un dettaglio che tornerà utile nelle prime due sfide: in molte configurazioni la pipeline di verifica **non aspetta il merge**, ma parte già all'apertura della pull request, cioè *prima* che un umano riveda o approvi la modifica. È come se una fabbrica, appena ricevuta una proposta ancora da valutare, la mandasse subito in catena di montaggio per collaudarla: comodo, ma se quel collaudo ha in mano materiali preziosi, come le credenziali, una proposta malevola può abusarne prima che qualcuno la fermi.
 
