@@ -1,5 +1,5 @@
 ---
-title: "CI/CD Goat: quando «protetto» non significa «al sicuro»"
+title: "CI/CD Goat: quando basta una pull request per rubare una password"
 date: 2026-12-17 10:00:00 +0100
 categories: [Sicurezza]
 image: /assets/img/cicd-goat/cover.png
