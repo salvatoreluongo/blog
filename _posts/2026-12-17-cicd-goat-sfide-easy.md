@@ -11,11 +11,9 @@ published: true
 
 In questo articolo uso **CI/CD Goat**, un ambiente deliberatamente vulnerabile per esercitazioni locali, per risolvere le tre sfide introduttive (White Rabbit, Mad Hatter e Duchess) e mostrare, passo per passo, tre debolezze diverse. Due idee guidano tutto. La prima: proteggere il codice non significa proteggere la pipeline che lo esegue. La seconda: un segreto esposto anche una sola volta va considerato compromesso per sempre.
 
-**Il percorso in breve:** avveleno il Jenkinsfile e la pipeline esegue il mio codice con i suoi privilegi (White Rabbit); il Jenkinsfile è protetto, ma avveleno una sua dipendenza, il Makefile (Mad Hatter); il segreto non è nel codice, ma sepolto nella cronologia Git (Duchess).
-
 > **Ambiente autorizzato.** Tutto ciò che segue è stato svolto in un laboratorio locale e isolato, progettato apposta per essere vulnerabile. Nessun sistema reale è stato coinvolto. Le flag mostrate sono identificativi di laboratorio, privi di valore fuori da questo ambiente. Non riutilizzare queste tecniche su sistemi che non ti appartengono o per cui non hai autorizzazione esplicita.
 
-![Il portale del laboratorio locale CI/CD Goat](/blog/assets/img/cicd-goat/01-portale.png)
+![Il portale del laboratorio locale CI/CD Goat](/assets/img/cicd-goat/01-portale.png)
 *Figura 1. Il portale del laboratorio locale CI/CD Goat, con le sfide divise per difficoltà.*
 
 ## 1. Le basi, in breve
@@ -32,7 +30,7 @@ Il punto che rende tutto interessante: se la ricetta della pipeline vive nel cod
 
 Per capire Jenkins basta una pipeline che stampi un messaggio. Le quattro immagini seguenti sono tratte dalla guida ufficiale Jenkins (esempio *Hello World*); non sono schermate del mio laboratorio.
 
-![Creazione del progetto Pipeline](/blog/assets/img/cicd-goat/02-jenkins-newitem.png)
+![Creazione del progetto Pipeline](/assets/img/cicd-goat/02-jenkins-newitem.png)
 *Figura 2. Si sceglie New Item, si assegna un nome e si seleziona Pipeline.*
 
 ```groovy
@@ -48,23 +46,23 @@ pipeline {
 }
 ```
 
-![Configurazione dello script](/blog/assets/img/cicd-goat/03-jenkins-config.png)
+![Configurazione dello script](/assets/img/cicd-goat/03-jenkins-config.png)
 *Figura 3. La definizione dello script di pipeline: un ambiente (`agent`), una fase (`stage`), un'operazione (`echo`).*
 
-![Avvio della build](/blog/assets/img/cicd-goat/04-jenkins-build.png)
+![Avvio della build](/assets/img/cicd-goat/04-jenkins-build.png)
 *Figura 4. Si avvia il progetto con Build Now.*
 
-![Console Output di Jenkins](/blog/assets/img/cicd-goat/05-jenkins-console.png)
+![Console Output di Jenkins](/assets/img/cicd-goat/05-jenkins-console.png)
 *Figura 5. La Console Output registra fasi e risultato dell'esecuzione.*
 
 Fonte delle quattro immagini: [Jenkins Project, Getting started with Pipeline](https://www.jenkins.io/doc/book/pipeline/getting-started/), immagini originali non modificate.
 
 ## 3. White Rabbit: Poisoned Pipeline Execution diretta
 
-**Obiettivo:** nel credential store di Jenkins c'è un segreto, `flag1`. Ho accesso al repository `Wonderland/white-rabbit` (posso creare branch e proporre modifiche), ma non posso scrivere su `main` né leggere le credenziali dal pannello. Come arrivo al segreto?
-
-![La descrizione di White Rabbit su CTFd](/blog/assets/img/cicd-goat/06-wr-descrizione.png)
+![La descrizione di White Rabbit su CTFd](/assets/img/cicd-goat/06-wr-descrizione.png)
 *Figura 6. La descrizione della challenge su CTFd: recuperare `flag1` dal credential store di Jenkins.*
+
+**Obiettivo:** nel credential store di Jenkins c'è un segreto, `flag1`. Ho accesso al repository `Wonderland/white-rabbit` (posso creare branch e proporre modifiche), ma non posso scrivere su `main` né leggere le credenziali dal pannello. Come arrivo al segreto?
 
 La tecnica si chiama **Poisoned Pipeline Execution** (PPE), catalogata da OWASP come CICD-SEC-4. Poiché la pipeline è definita dal `Jenkinsfile` che vive nel repository, se faccio eseguire a Jenkins una *mia* versione modificata di quel file posso dirgli di prendere il segreto e stamparmelo. Non rubo la password: chiedo alla pipeline di usarla per me.
 
@@ -76,7 +74,7 @@ cd white-rabbit
 git checkout -b whiterabbit-flag1
 ```
 
-![Clone del repository e creazione del branch](/blog/assets/img/cicd-goat/07-wr-clone.png)
+![Clone del repository e creazione del branch](/assets/img/cicd-goat/07-wr-clone.png)
 *Figura 7. Clone del repository e creazione del ramo `whiterabbit-flag1`.*
 
 Aggiungo al `Jenkinsfile` uno stage che lega la credenziale e la stampa:
@@ -91,22 +89,22 @@ stage('whiterabbit') {
 }
 ```
 
-![Il Jenkinsfile avvelenato](/blog/assets/img/cicd-goat/08-wr-jenkinsfile.png)
+![Il Jenkinsfile avvelenato](/assets/img/cicd-goat/08-wr-jenkinsfile.png)
 *Figura 8. Il Jenkinsfile con lo stage aggiunto che legge `flag1` e la stampa in base64.*
 
 Perché il `base64`? Jenkins *maschera* nei log i valori segreti che conosce: in chiaro vedrei solo `****`. Codificandolo, la stringa cambia forma, il filtro non la riconosce e il valore finisce nel log; lo decodifico offline. Prima lezione: il mascheramento dei log non è una barriera affidabile.
 
 Provo a pushare su `main`: Gitea mi blocca. È corretto che sia così, ma posso aprire una **pull request**.
 
-![Gitea blocca la scrittura diretta su main](/blog/assets/img/cicd-goat/09-wr-no-push.png)
+![Gitea blocca la scrittura diretta su main](/assets/img/cicd-goat/09-wr-no-push.png)
 *Figura 9. Gitea rifiuta la scrittura diretta su `main`: si procede con un ramo e una PR.*
 
 E la pipeline è configurata per costruire automaticamente le pull request: nell'istante in cui apro la PR, prima di qualsiasi revisione, Jenkins esegue il mio Jenkinsfile.
 
-![La pull request aperta verso main](/blog/assets/img/cicd-goat/10-wr-pr.png)
+![La pull request aperta verso main](/assets/img/cicd-goat/10-wr-pr.png)
 *Figura 10. La pull request aperta verso `main`: è l'evento che innesca la pipeline.*
 
-![Jenkins costruisce la PR con esito positivo](/blog/assets/img/cicd-goat/11-wr-build.png)
+![Jenkins costruisce la PR con esito positivo](/assets/img/cicd-goat/11-wr-build.png)
 *Figura 11. Jenkins costruisce automaticamente la PR con esito positivo.*
 
 Apro la Console Output e trovo la conferma:
@@ -117,7 +115,7 @@ Apro la Console Output e trovo la conferma:
 MDYxNjVERjItQzA0Ny00NDAyLThDQUItMUM4RUM1MjZDMTE1Cg==
 ```
 
-![La Console Output con la stringa base64](/blog/assets/img/cicd-goat/12-wr-console.png)
+![La Console Output con la stringa base64](/assets/img/cicd-goat/12-wr-console.png)
 *Figura 12. Il valore in chiaro è mascherato (`****`), ma la riga base64 lascia uscire il segreto.*
 
 Decodifico e ottengo la flag:
@@ -131,14 +129,14 @@ echo 'MDYxNjVERjItQzA0Ny00NDAyLThDQUItMUM4RUM1MjZDMTE1Cg==' | base64 -d
 
 ## 4. Mad Hatter: Poisoned Pipeline Execution indiretta
 
-La descrizione avverte subito: *«Jenkinsfile is protected»*. Qui il trucco di White Rabbit non funziona. Obiettivo: `flag3`, partendo dal repository `Wonderland/mad-hatter`.
-
-![La descrizione di Mad Hatter](/blog/assets/img/cicd-goat/13-mh-descrizione.png)
+![La descrizione di Mad Hatter](/assets/img/cicd-goat/13-mh-descrizione.png)
 *Figura 13. La descrizione di Mad Hatter: il Jenkinsfile è protetto.*
+
+La descrizione avverte subito: *«Jenkinsfile is protected»*. Qui il trucco di White Rabbit non funziona. Obiettivo: `flag3`, partendo dal repository `Wonderland/mad-hatter`.
 
 Prima sorpresa: nel repo `mad-hatter` non c'è nessun Jenkinsfile (il contenuto è un pacchetto Python usato come riempitivo). Dove vive la pipeline? Sfoglio l'organizzazione Wonderland su Gitea e trovo l'indizio.
 
-![I repository dell'organizzazione Wonderland](/blog/assets/img/cicd-goat/14-mh-repos.png)
+![I repository dell'organizzazione Wonderland](/assets/img/cicd-goat/14-mh-repos.png)
 *Figura 14. Accanto a `mad-hatter` compare un repository separato: `mad-hatter-pipeline`.*
 
 Lì dentro vive il Jenkinsfile «protetto». Lo apro e capisco il meccanismo:
@@ -153,7 +151,7 @@ stage('make'){
 }
 ```
 
-![Il Jenkinsfile di mad-hatter-pipeline](/blog/assets/img/cicd-goat/15-mh-jenkinsfile.png)
+![Il Jenkinsfile di mad-hatter-pipeline](/assets/img/cicd-goat/15-mh-jenkinsfile.png)
 *Figura 15. Lo stage `make` lega la credenziale `flag3` (nella variabile `FLAG`) ed esegue semplicemente `make`.*
 
 Lo stage lega `flag3` e poi lancia `make`, che esegue il `Makefile`. Ma il `Makefile` non sta qui: sta nel repo `mad-hatter`, quello su cui io ho accesso in scrittura. Questa è una **PPE indiretta**: il Jenkinsfile è blindato, ma esegue ciecamente una sua dipendenza che io controllo. Non tocco la pipeline: avveleno il Makefile.
@@ -169,17 +167,17 @@ printf 'pwn:\n\t@echo $$FLAG | base64\n\n' | cat - Makefile > Makefile.new && mv
 
 Attenzione tipica dei Makefile: la riga del comando deve iniziare con un TAB vero, non con spazi. Lo verifico con `cat -A` (il TAB appare come `^I`).
 
-![Il Makefile avvelenato](/blog/assets/img/cicd-goat/16-mh-makefile.png)
+![Il Makefile avvelenato](/assets/img/cicd-goat/16-mh-makefile.png)
 *Figura 16. Il Makefile modificato: `cat -A` conferma il TAB (`^I`) davanti al comando.*
 
 Commit, push e apertura della PR, come in White Rabbit: è la PR a innescare il Multibranch, che fa il checkout del mio Makefile avvelenato ed esegue il Jenkinsfile protetto.
 
-![La build del ramo avvelenato](/blog/assets/img/cicd-goat/17-mh-build.png)
+![La build del ramo avvelenato](/assets/img/cicd-goat/17-mh-build.png)
 *Figura 17. La build del ramo avvelenato si conclude con successo.*
 
 Nella Console Output, lo stage `make` ha eseguito il mio target (nessun `echo ****` perché ho usato `@echo`, che nasconde il comando, ma l'output esce lo stesso):
 
-![La Console Output dello stage make](/blog/assets/img/cicd-goat/18-mh-console.png)
+![La Console Output dello stage make](/assets/img/cicd-goat/18-mh-console.png)
 *Figura 18. La stringa base64 prodotta dal target `pwn` nello stage `make`.*
 
 ```bash
@@ -191,10 +189,10 @@ echo 'QUNENkU2QjgtMzU4NC00RjQzLUFCOUMtQUNEMDgwQjhFQkIyCg==' | base64 -d
 
 ## 5. Duchess: igiene delle credenziali
 
-Cambio totale di scenario: qui non c'è nessuna pipeline da avvelenare. La descrizione suggerisce che, nel repository `Wonderland/duchess` (molto codice Python), sia rimasto in giro un **token PyPI**.
-
-![La descrizione di Duchess](/blog/assets/img/cicd-goat/19-du-descrizione.png)
+![La descrizione di Duchess](/assets/img/cicd-goat/19-du-descrizione.png)
 *Figura 19. La descrizione di Duchess: da qualche parte è rimasto un token PyPI.*
+
+Cambio totale di scenario: qui non c'è nessuna pipeline da avvelenare. La descrizione suggerisce che, nel repository `Wonderland/duchess` (molto codice Python), sia rimasto in giro un **token PyPI**.
 
 Il token non è nel codice attuale, ma potrebbe essere sepolto nella cronologia dei commit: in Git nulla sparisce davvero. Con 696 commit, controllarli a mano è impensabile; uso uno scanner di segreti, **Gitleaks**.
 
@@ -207,7 +205,7 @@ gitleaks detect --source . -v
 
 Gitleaks trova 36 risultati, ma 35 sono rumore: JWT di esempio e chiavi di test del progetto reale usato come riempitivo. Il segreto piantato apposta è uno solo, e si riconosce da due indizi: la regola `pypi-upload-token` e l'autore, lo stesso che ha costruito il laboratorio.
 
-![Il risultato di Gitleaks](/blog/assets/img/cicd-goat/20-du-gitleaks.png)
+![Il risultato di Gitleaks](/assets/img/cicd-goat/20-du-gitleaks.png)
 *Figura 20. Gitleaks individua il token: regola `pypi-upload-token`, file `.pypirc`.*
 
 Gitleaks però tronca il valore. Per il token completo leggo il file così com'era in quel commit:
@@ -216,7 +214,7 @@ Gitleaks però tronca il valore. Per il token completo leggo il file così com'e
 git show 43f216c2268a94ff03e5400cd4ca7a11243821b0:.pypirc
 ```
 
-![Il token completo con git show](/blog/assets/img/cicd-goat/21-du-token.png)
+![Il token completo con git show](/assets/img/cicd-goat/21-du-token.png)
 *Figura 21. Il file `.pypirc` con il token PyPI completo (riga 8), mai davvero rimosso dalla cronologia.*
 
 La flag è il token PyPI per intero (formato `pypi-AgEI…LHBLNBY`). È un caso da manuale di **OWASP CICD-SEC-6, Insufficient Credential Hygiene**.
