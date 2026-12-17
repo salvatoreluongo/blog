@@ -64,7 +64,7 @@ Fonte delle quattro immagini: [Jenkins Project, Getting started with Pipeline](h
 ![La descrizione di White Rabbit su CTFd](/assets/img/cicd-goat/06-wr-descrizione.png)
 *Figura 6. La descrizione della challenge su CTFd: recuperare `flag1` dal credential store di Jenkins.*
 
-**Obiettivo:** nel credential store di Jenkins c'è un segreto, `flag1`. Ho accesso al repository `Wonderland/white-rabbit` (posso creare branch e proporre modifiche), ma non posso scrivere su `main` né leggere le credenziali dal pannello. Come arrivo al segreto?
+**Obiettivo:** nel credential store di Jenkins c'è un segreto, `flag1`. Ho accesso al repository `Wonderland/white-rabbit` (posso creare branch e proporre modifiche), ma non posso scrivere direttamente su `main` (il ramo principale, quello protetto da cui nasce la versione ufficiale del progetto) né leggere le credenziali dal pannello di Jenkins. Come arrivo al segreto?
 
 La tecnica si chiama **Poisoned Pipeline Execution** (PPE), catalogata da OWASP come CICD-SEC-4. Poiché la pipeline è definita dal `Jenkinsfile` che vive nel repository, se faccio eseguire a Jenkins una *mia* versione modificata di quel file posso dirgli di prendere il segreto e stamparmelo. Non rubo la password: chiedo alla pipeline di usarla per me.
 
@@ -93,6 +93,8 @@ stage('whiterabbit') {
 
 ![Il Jenkinsfile avvelenato](/assets/img/cicd-goat/08-wr-jenkinsfile.png)
 *Figura 8. Il Jenkinsfile con lo stage aggiunto che legge `flag1` e la stampa in base64.*
+
+Leggiamo il codice riga per riga. `stage('whiterabbit')` crea una nuova fase della pipeline. `withCredentials([string(credentialsId: 'flag1', variable: 'FLAG1')])` dice a Jenkins: «prendi dal credential store la credenziale che si chiama `flag1` e mettila in una variabile temporanea di nome `FLAG1`». Infine `sh 'echo "$FLAG1" | base64'` esegue un comando di shell che stampa quella variabile. In pratica sto usando una funzione del tutto legittima di Jenkins, il modo ufficiale con cui le pipeline leggono i segreti, per uno scopo non previsto: farmi stampare il segreto.
 
 Perché il `base64`? Jenkins *maschera* nei log i valori segreti che conosce: in chiaro vedrei solo `****`. Codificandolo, la stringa cambia forma, il filtro non la riconosce e il valore finisce nel log; lo decodifico offline. Prima lezione: il mascheramento dei log non è una barriera affidabile.
 
@@ -156,7 +158,7 @@ stage('make'){
 ![Il Jenkinsfile di mad-hatter-pipeline](/assets/img/cicd-goat/15-mh-jenkinsfile.png)
 *Figura 15. Lo stage `make` lega la credenziale `flag3` (nella variabile `FLAG`) ed esegue semplicemente `make`.*
 
-Lo stage lega `flag3` e poi lancia `make`, che esegue il `Makefile`. Ma il `Makefile` non sta qui: sta nel repo `mad-hatter`, quello su cui io ho accesso in scrittura. Questa è una **PPE indiretta**: il Jenkinsfile è blindato, ma esegue ciecamente una sua dipendenza che io controllo. Non tocco la pipeline: avveleno il Makefile.
+Leggiamo anche qui. Lo stage `make` lega la credenziale `flag3` (stavolta di tipo utente/password: il segreto finisce nella variabile `FLAG`) e poi esegue un solo comando, `make`. E `make` è il comando che legge ed esegue il **`Makefile`**, un file di testo che elenca operazioni pronte all'uso, tipico dei progetti per compilare, testare o installare con un comando solo. Il punto debole è proprio lì: quel `Makefile` non vive nel repository della pipeline, ma nel repo `mad-hatter`, quello su cui io ho accesso in scrittura. Questa è una **PPE indiretta**: il Jenkinsfile è blindato, ma esegue ciecamente una sua dipendenza che io controllo. Non tocco la pipeline: avveleno il Makefile.
 
 Clono `mad-hatter` e antepongo al Makefile un target che stampa il segreto in base64 (il `$$FLAG` con doppio dollaro è la sintassi Make per passare `$FLAG` alla shell):
 
@@ -167,7 +169,9 @@ git checkout -b madhatter-flag3
 printf 'pwn:\n\t@echo $$FLAG | base64\n\n' | cat - Makefile > Makefile.new && mv Makefile.new Makefile
 ```
 
-Attenzione tipica dei Makefile: la riga del comando deve iniziare con un TAB vero, non con spazi. Lo verifico con `cat -A` (il TAB appare come `^I`).
+In parole semplici, questo comando aggiunge in cima al Makefile esistente una nuova operazione chiamata `pwn` che fa una cosa sola: stampa a schermo il contenuto della variabile `FLAG` (il segreto che la pipeline le passa), codificato in base64. Siccome `make`, lanciato senza argomenti, esegue la *prima* operazione che trova, sarà proprio la mia a partire. Il `base64`, come in White Rabbit, serve ad aggirare il mascheramento dei log.
+
+Attenzione tipica dei Makefile: la riga del comando deve iniziare con un TAB vero, non con spazi, altrimenti `make` dà errore. Lo verifico con `cat -A`: se davanti al comando compare `^I`, il TAB è corretto.
 
 ![Il Makefile avvelenato](/assets/img/cicd-goat/16-mh-makefile.png)
 *Figura 16. Il Makefile modificato: `cat -A` conferma il TAB (`^I`) davanti al comando.*
@@ -187,14 +191,17 @@ echo 'QUNENkU2QjgtMzU4NC00RjQzLUFCOUMtQUNEMDgwQjhFQkIyCg==' | base64 -d
 # ACD6E6B8-3584-4F43-AB9C-ACD080B8EBB2
 ```
 
+![Decodifica della flag di Mad Hatter](/assets/img/cicd-goat/18b-mh-decode.png)
+*Figura 19. La decodifica in base64 restituisce `flag3`: `ACD6E6B8-3584-4F43-AB9C-ACD080B8EBB2`.*
+
 **La lezione.** La fiducia nella configurazione CI deve estendersi a tutto ciò che viene effettivamente eseguito, non solo al Jenkinsfile: verificare la provenienza delle dipendenze eseguibili, sottoporle a revisione, applicare il minimo privilegio e isolare gli ambienti.
 
 ## 5. Duchess: igiene delle credenziali
 
 ![La descrizione di Duchess](/assets/img/cicd-goat/19-du-descrizione.png)
-*Figura 19. La descrizione di Duchess: da qualche parte è rimasto un token PyPI.*
+*Figura 20. La descrizione di Duchess: trovare un token PyPI rimasto nel repository.*
 
-Cambio totale di scenario: qui non c'è nessuna pipeline da avvelenare. La descrizione suggerisce che, nel repository `Wonderland/duchess` (molto codice Python), sia rimasto in giro un **token PyPI**.
+Cambio totale di scenario: qui non c'è nessuna pipeline da avvelenare. La descrizione suggerisce che, nel repository `Wonderland/duchess` (molto codice Python), sia rimasto in giro un **token PyPI**. Un token PyPI è una chiave d'accesso che permette di pubblicare pacchetti Python sul repository ufficiale PyPI a nome di chi lo possiede: funziona come una password per il deploy, e chi la trova può pubblicare codice spacciandosi per lo sviluppatore. Trovarne uno abbandonato in un repository è esattamente il tipo di errore che cerchiamo.
 
 Il token non è nel codice attuale, ma potrebbe essere sepolto nella cronologia dei commit: in Git nulla sparisce davvero. Con 696 commit, controllarli a mano è impensabile; uso uno scanner di segreti, **Gitleaks**.
 
@@ -208,7 +215,7 @@ gitleaks detect --source . -v
 Gitleaks trova 36 risultati, ma 35 sono rumore: JWT di esempio e chiavi di test del progetto reale usato come riempitivo. Il segreto piantato apposta è uno solo, e si riconosce da due indizi: la regola `pypi-upload-token` e l'autore, lo stesso che ha costruito il laboratorio.
 
 ![Il risultato di Gitleaks](/assets/img/cicd-goat/20-du-gitleaks.png)
-*Figura 20. Gitleaks individua il token: regola `pypi-upload-token`, file `.pypirc`.*
+*Figura 21. Gitleaks individua il token: regola `pypi-upload-token`, file `.pypirc`.*
 
 Gitleaks però tronca il valore. Per il token completo leggo il file così com'era in quel commit:
 
@@ -217,7 +224,7 @@ git show 43f216c2268a94ff03e5400cd4ca7a11243821b0:.pypirc
 ```
 
 ![Il token completo con git show](/assets/img/cicd-goat/21-du-token.png)
-*Figura 21. Il file `.pypirc` con il token PyPI completo (riga 8), mai davvero rimosso dalla cronologia.*
+*Figura 22. Il file `.pypirc` con il token PyPI completo (riga 8), mai davvero rimosso dalla cronologia.*
 
 La flag è il token PyPI per intero (formato `pypi-AgEI…LHBLNBY`). È un caso da manuale di **OWASP CICD-SEC-6, Insufficient Credential Hygiene**.
 
