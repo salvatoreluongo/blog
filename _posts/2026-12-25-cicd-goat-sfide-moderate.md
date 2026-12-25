@@ -1,6 +1,6 @@
 ---
 title: "CI/CD Goat: quattro colpi in pipeline, nessun allarme"
-date: 2026-12-25 10:00:00 +0100
+date: 2026-12-25 01:00:00 +0100
 categories: [Sicurezza]
 image: /assets/img/cicd-goat-moderate/cover.png
 description: "Le quattro sfide Moderate di CI/CD Goat (Caterpillar, Cheshire Cat, Twiddledum, Dodo): furto di token e salto su un secondo pipeline, esecuzione sul Controller, avvelenamento di una dipendenza e aggiramento di uno scanner di sicurezza, spiegati passo per passo."
