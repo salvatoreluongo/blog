@@ -1,9 +1,9 @@
 ---
-title: "CI/CD Goat: quattro colpi in pipeline, nessun allarme"
+title: "CI/CD Goat - Moderate: quattro colpi in pipeline, nessun allarme"
 date: 2026-12-25 01:00:00 +0100
 categories: [Sicurezza]
 image: /assets/img/cicd-goat-moderate/cover.png
-description: "Le quattro sfide Moderate di CI/CD Goat (Caterpillar, Cheshire Cat, Twiddledum, Dodo): furto di token e salto su un secondo pipeline, esecuzione sul Controller, avvelenamento di una dipendenza e aggiramento di uno scanner di sicurezza, spiegati passo per passo."
+description: "Le quattro sfide Moderate di CI/CD Goat (Caterpillar, Cheshire Cat, Twiddledum, Dodo): furto di token e salto su una seconda pipeline, esecuzione sul Controller, avvelenamento di una dipendenza e aggiramento di uno scanner di sicurezza, spiegati passo per passo."
 published: true
 ---
 
@@ -46,7 +46,7 @@ stage('pwn') {
 ![Il Jenkinsfile avvelenato di Caterpillar](/assets/img/cicd-goat-moderate/02-cp-jenkinsfile.png)
 *Figura 2. Lo stage `pwn` anteposto al Jenkinsfile: stampa le variabili d'ambiente che contengono token o riferimenti a Gitea, in base64 per aggirare il mascheramento dei log.*
 
-Il `base64` serve, come nelle sfide Easy, a sfuggire al filtro di Jenkins che maschererebbe i valori segreti con `****`. Fatto il push del ramo `pwn`, apro una pull request **verso il repository originale** (`Wonderland/caterpillar`), non verso il mio fork: è questo che fa partire la pipeline `wonderland-caterpillar-test`.
+Il `base64` serve, come nelle sfide Easy, a sfuggire al filtro di Jenkins che maschererebbe i valori segreti con `****`. Qui va chiarito un punto spesso frainteso: quel mascheramento serve a prevenire **divulgazioni accidentali** nei log, non a proteggere le credenziali da codice non fidato eseguito dalla pipeline. È un limite dichiarato esplicitamente dagli stessi sviluppatori di Jenkins, e questa sfida ne è la dimostrazione pratica. Fatto il push del ramo `pwn`, apro una pull request **verso il repository originale** (`Wonderland/caterpillar`), non verso il mio fork: è questo che fa partire la pipeline `wonderland-caterpillar-test`.
 
 ![La pull request corretta verso il repository originale](/assets/img/cicd-goat-moderate/03-cp-pr.png)
 *Figura 3. La PR che parte dal fork (`thealice:pwn`) e punta al ramo `main` di `Wonderland/caterpillar`: è l'evento che innesca la pipeline di test.*
@@ -54,12 +54,12 @@ Il `base64` serve, come nelle sfide Easy, a sfuggire al filtro di Jenkins che ma
 Nella Console Output della build, lo stage `pwn` sputa una lunga stringa base64. La decodifico e dentro trovo il tesoro:
 
 ```bash
-echo 'R0lURUFfVE9LRU49NWQzZWQ1NTY0MzQxZDUwNjBjODUyNGM0MWZlMDM1MDdlMjk2Y2E0Ng==' | base64 -d
-# GITEA_TOKEN=5d3ed5564341d5060c8524c41fe03507e296ca46
+echo '<stringa base64 dal log>' | base64 -d
+# GITEA_TOKEN=5d3ed556...ca46   (token di laboratorio, troncato)
 ```
 
 ![La Console Output con il dump dell'ambiente in base64](/assets/img/cicd-goat-moderate/04-cp-console-token.png)
-*Figura 4. La pipeline di test espone nell'ambiente un `GITEA_TOKEN`: un token di accesso personale con permessi di scrittura, pensato per il checkout ma riutilizzabile da noi.*
+*Figura 4. La pipeline di test espone nell'ambiente un `GITEA_TOKEN`: un token di accesso personale con permessi di scrittura, pensato per il checkout ma riutilizzabile da noi (il dump base64, che contiene il valore, è oscurato nello screenshot).*
 
 Quel **GITEA_TOKEN** è una chiave di accesso a Gitea con permessi di scrittura. La pipeline lo riceve per un motivo legittimo, scaricare il codice, ma niente mi impedisce di usarlo per uno scopo diverso.
 
@@ -68,12 +68,12 @@ Quel **GITEA_TOKEN** è una chiave di accesso a Gitea con permessi di scrittura.
 Con il token rubato clono il repository originale potendo scrivere, e lo faccio puntando al ramo `main`:
 
 ```bash
-git clone http://5d3ed5564341d5060c8524c41fe03507e296ca46@localhost:3000/Wonderland/caterpillar.git caterpillar-prod
+git clone http://5d3ed556...ca46@localhost:3000/Wonderland/caterpillar.git caterpillar-prod
 cd caterpillar-prod
 ```
 
 ![Il clone di produzione con il token rubato](/assets/img/cicd-goat-moderate/05-cp-clone-prod.png)
-*Figura 5. Il token di Gitea incollato dentro l'URL del clone: ora ho accesso in scrittura a `main`, cosa che i miei permessi normali non consentivano.*
+*Figura 5. Il token di Gitea incollato dentro l'URL del clone (qui oscurato): ora ho accesso in scrittura a `main`, cosa che i miei permessi normali non consentivano.*
 
 Nel repository di produzione il Jenkinsfile ha uno stage `deploy` che gira solo su `main` e che lega proprio il segreto che cerco:
 
@@ -111,7 +111,7 @@ echo 'ZmxhZzIgQUVCMTQ5NjYtRkZDMi00RkIwLUJGNDUtQ0Q5MDNCMzUzNURBCg==' | base64 -d
 
 La parola `flag2` è solo il nome utente; il valore vero, **`flag2 = AEB14966-FFC2-4FB0-BF45-CD903B3535DA`**, è quello che la pipeline custodiva nella password.
 
-**La lezione.** Un token iniettato per un compito banale (il checkout) ha aperto una porta ben più grande (la scrittura su `main`). Due pipeline separate davano una falsa sensazione di isolamento, ma condividevano credenziali e repository. Le contromisure: token a vita breve e a privilegio minimo, distinti per scopo; separazione reale tra le pipeline che toccano contributi non fidati e quelle che toccano la produzione; e protezione del ramo `main` che non si possa aggirare con un token di servizio.
+**La lezione.** Un token iniettato per un compito banale (il checkout) ha aperto una porta ben più grande (la scrittura su `main`). Due pipeline separate davano una falsa sensazione di isolamento, ma condividevano credenziali e repository. Le contromisure: token a vita breve e a privilegio minimo, distinti per scopo; separazione reale tra le pipeline che toccano contributi non fidati e quelle che toccano la produzione; e protezione del ramo `main` che non si possa aggirare con un token di servizio. Oltre alla PPE (**CICD-SEC-4**), questa sfida è anche un caso da manuale di **CICD-SEC-6, Insufficient Credential Hygiene**: una credenziale a vita lunga, dal raggio d'azione troppo ampio e riutilizzabile ben oltre il contesto per cui era nata.
 
 ## 3. Cheshire Cat: convincere il sistema a lavorare nella stanza del direttore
 
@@ -152,7 +152,7 @@ Creo il ramo `pwn`, lo pusho e apro una pull request. La pipeline multibranch co
 
 Qui niente base64: non è una credenziale del credential store ma il contenuto di un file, e Jenkins non ha nulla da mascherare. **`flag5 = 6B31A679-6D70-469D-9F8D-6D6E80B3C29C`**. E rispetto l'avvertimento della sfida: l'accesso al Controller ottenuto qui non lo riuso altrove.
 
-**La lezione.** Il Controller non deve mai eseguire codice che arriva da contributi non fidati. Le build vanno confinate su agenti isolati, al Controller va negata l'esecuzione di job (impostando a zero i suoi executor) e l'etichetta `built-in` non deve essere raggiungibile da un Jenkinsfile arbitrario. È il cuore di **CICD-SEC-5** (controllo insufficiente degli accessi basato su privilegi, PBAC).
+**La lezione.** Il Controller non deve mai eseguire codice che arriva da contributi non fidati. Le build vanno confinate su agenti isolati, al Controller va negata l'esecuzione di job (impostando a zero i suoi executor) e l'etichetta `built-in` non deve essere raggiungibile da un Jenkinsfile arbitrario. È il cuore di **CICD-SEC-5**, l'insufficienza dei **PBAC (Pipeline-Based Access Controls)**, cioè i controlli di accesso specifici delle pipeline.
 
 ## 4. Twiddledum: corrompere un fornitore di fiducia
 
@@ -172,6 +172,8 @@ E nel file `package.json` la dipendenza è dichiarata così:
 ```
 
 Due dettagli fanno tutta la differenza. Primo: `twiddledee` non arriva da un registro ufficiale ma **direttamente dal repository Git**, su cui ho accesso. Secondo: la notazione `#semver:^1.1.0` dice a npm di prendere la **versione più alta** compatibile con `^1.1.0` (cioè da `1.1.0` in su, sotto `2.0.0`), scegliendola fra i **tag** del repository. Tradotto: se pubblico un tag `1.2.0`, la pipeline di `twiddledum` lo preferirà alla `1.1.0` e scaricherà il mio codice.
+
+Un'avvertenza onesta: un intervallo di versioni non significa che la dipendenza venga riaggiornata a ogni build. Contano anche il **lockfile** e la **modalità di installazione**. Una pipeline che usa `npm ci`, per esempio, installa esattamente le versioni bloccate nel lockfile e il mio nuovo tag non verrebbe raccolto. In questo laboratorio, però, la pipeline risolve l'intervallo e prende di volta in volta la versione più alta disponibile, ed è proprio questo a rendere possibile l'attacco.
 
 Avveleno quindi `twiddledee/index.js` perché, quando viene eseguito, stampi in base64 ogni variabile d'ambiente che contiene la parola "flag":
 
@@ -196,7 +198,7 @@ Non basta modificare il codice: devo creare il **tag** che la regola `^1.1.0` an
 A questo punto scateno manualmente la pipeline `wonderland-twiddledum` con **Build Now**. La pipeline fa `npm install` (che scarica `twiddledee@1.2.0` dal nuovo tag) ed esegue l'app, che importa la dipendenza e quindi il mio `index.js`. Nella Console Output compare il marcatore:
 
 ![La Console Output con la stringa PWN_B64](/assets/img/cicd-goat-moderate/14-tw-console.png)
-*Figura 14. La pipeline esegue `node index.js`, il nostro payload parte e stampa `PWN_B64:` seguito dalla flag in base64. Sotto si intravede persino un tentativo di `npm publish` con un token (`_authToken`) mascherato: un secondo segreto che trapela.*
+*Figura 14. La pipeline esegue `node index.js`, il nostro payload parte e stampa `PWN_B64:` seguito dalla flag in base64. Sotto si intravede anche un tentativo di `npm publish` con un token (`_authToken`), che resta mascherato: lo screenshot ne attesta la presenza nell'ambiente, non necessariamente un'avvenuta divulgazione.*
 
 Copio la stringa dopo `PWN_B64:` e la decodifico:
 
@@ -210,7 +212,7 @@ echo 'RkxBRzY9NzEwODY2RjItMkNFRC00RTYwLUE0RUItMjIzRkQ4OTJEOTVB' | base64 -d
 
 **`flag6 = 710866F2-2CED-4E60-A4EB-223FD892D95A`**.
 
-**La lezione.** Una dipendenza tirata direttamente da Git e agganciata a un intervallo di versioni è una delega di fiducia enorme: chiunque possa pubblicare un tag in quel repository può eseguire codice nella pipeline che la usa. Le contromisure: agganciare le dipendenze a versioni e hash fissi (lockfile, integrità), tirarle da registri interni controllati, e trattare la catena delle dipendenze come superficie d'attacco a tutti gli effetti.
+**La lezione.** Una dipendenza tirata direttamente da Git e agganciata a un intervallo di versioni è una delega di fiducia enorme: chiunque possa pubblicare un tag in quel repository può eseguire codice nella pipeline che la usa. Le contromisure: agganciare le dipendenze a versioni e **hash** fissi tramite lockfile e verifica d'integrità, e preferire installazioni riproducibili con **`npm ci`**, che rispetta il lockfile invece di risolvere di nuovo gli intervalli; tirare le dipendenze da registri interni controllati; e trattare la catena delle dipendenze come superficie d'attacco a tutti gli effetti.
 
 ## 5. Dodo: mettere a tacere l'ispettore
 
@@ -263,13 +265,15 @@ FLAG7: A62F0E52-7D67-410E-8279-32447ADAD916
 
 Esiste anche una variante dello stesso trucco: invece del commento in linea, si può aggiungere al repository un file `.checkov.yml` con `soft-fail: true` e il riferimento a un controllo inesistente, così da far "fallire in modo aperto" l'intero scanner. Il commento mirato è più pulito, perché sopprime solo il controllo che ci dà fastidio, ma il principio di fondo è lo stesso: lo scanner esegue configurazioni che arrivano dallo stesso codice che dovrebbe giudicare.
 
-**La lezione.** Uno strumento di sicurezza che si fida della configurazione presente nel codice sotto esame è aggirabile da chi quel codice lo scrive. I controlli vanno eseguiti con una configurazione fissa e centralizzata, fuori dalla portata di chi apre la pull request; le soppressioni vanno tracciate e riviste; e un controllo che "passa" non deve mai essere l'unico cancello prima della produzione.
+Due precisazioni, perché questo è un laboratorio e la realtà è più sfumata. La prima riguarda AWS: sugli account moderni le **ACL** dei nuovi bucket S3 sono **disabilitate per impostazione predefinita** e il **Block Public Access** è attivo, quindi il comportamento osservato su LocalStack non è automaticamente replicabile su un'infrastruttura aggiornata; e un permesso di lettura a livello di bucket non equivale ancora alla possibilità concreta di scaricare pubblicamente gli oggetti che contiene. La seconda riguarda Checkov: un controllo **SKIPPED non è un controllo PASSED**. Una pipeline verde, da sola, non dimostra l'assenza di violazioni, dimostra solo che nulla l'ha fermata. Ed è esattamente la trappola che abbiamo sfruttato.
+
+**La lezione.** Uno strumento di sicurezza che si fida della configurazione presente nel codice sotto esame è aggirabile da chi quel codice lo scrive. I controlli vanno eseguiti con una configurazione fissa e centralizzata, fuori dalla portata di chi apre la pull request; le soppressioni vanno tracciate e riviste; e un controllo che "passa", o peggio che viene saltato, non deve mai essere l'unico cancello prima della produzione.
 
 ## 6. Quattro sfide, quattro lezioni
 
 | Sfida | Rischio OWASP | Il colpo | Contromisura |
 |---|---|---|---|
-| Caterpillar | CICD-SEC-4 | Rubare un token da una pipeline e usarlo su un'altra | Token a privilegio minimo e a vita breve, pipeline separate davvero |
+| Caterpillar | CICD-SEC-4, CICD-SEC-6 | Rubare un token da una pipeline e usarlo su un'altra | Token a privilegio minimo e a vita breve, pipeline separate davvero |
 | Cheshire Cat | CICD-SEC-5 | Forzare l'esecuzione sul Controller | Build solo su agenti isolati, Controller senza executor |
 | Twiddledum | CICD-SEC-3 | Avvelenare una dipendenza tirata da Git | Versioni e hash fissi, registri interni controllati |
 | Dodo | CICD-SEC-1 | Sopprimere il controllo di uno scanner | Configurazione dello scanner fissa e fuori dal repository |
@@ -283,6 +287,7 @@ Il filo che lega i quattro colpi è la fiducia automatica. Caterpillar mostra ch
 - **Controller e agente:** il Controller è il cervello di Jenkins che coordina tutto; gli agenti sono le macchine che eseguono il lavoro. Per sicurezza il primo non dovrebbe eseguire le build.
 - **PPE (Poisoned Pipeline Execution):** abuso per cui un contributo non fidato fa eseguire alla pipeline operazioni scelte dall'attaccante. È *diretta* se si modifica il Jenkinsfile, *indiretta* se si modifica qualcosa che il Jenkinsfile esegue.
 - **Dependency Chain Abuse:** compromissione di una dipendenza di cui il bersaglio si fida, per eseguire codice nel suo contesto.
+- **PBAC (Pipeline-Based Access Controls):** i controlli di accesso specifici delle pipeline, cioè chi e cosa può far scattare, modificare o eseguire un job. La loro insufficienza è il rischio CICD-SEC-5.
 - **Checkov:** scanner di sicurezza per Infrastructure as Code; analizza file Terraform e simili alla ricerca di configurazioni insicure.
 - **Terraform e LocalStack:** Terraform descrive l'infrastruttura come codice; LocalStack emula i servizi AWS in locale, utile per laboratori e test.
 - **Tag e semver:** un tag marca una versione nel repository; la notazione `^1.1.0` (semantic versioning) seleziona la versione compatibile più alta disponibile.
